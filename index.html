@@ -362,21 +362,15 @@ input[type=checkbox]:checked::before { background: white; left: 22px; }
             <option value="r">R</option>
             <option value="r2">R2</option>
             <option value="r3">R3</option>
-            <optgroup label="Botones C / stick derecho (N64, GameCube)">
-            <option value="r_y_minus">C ↑ (stick der. arriba)</option>
-            <option value="r_y_plus">C ↓ (stick der. abajo)</option>
-            <option value="r_x_minus">C ← (stick der. izquierda)</option>
-            <option value="r_x_plus">C → (stick der. derecha)</option>
-            <option value="r_y_minus|r_x_minus">C ↖</option>
-            <option value="r_y_minus|r_x_plus">C ↗</option>
-            <option value="r_y_plus|r_x_minus">C ↙</option>
-            <option value="r_y_plus|r_x_plus">C ↘</option>
-            </optgroup>
-            <optgroup label="Stick izquierdo como botones">
-            <option value="l_y_minus">Stick izq. ↑</option>
-            <option value="l_y_plus">Stick izq. ↓</option>
-            <option value="l_x_minus">Stick izq. ←</option>
-            <option value="l_x_plus">Stick izq. →</option>
+            <optgroup label="Botones C de N64 (R2 + facial)">
+            <option value="r2|x">C ↑ (R2+X)</option>
+            <option value="r2|b">C ↓ (R2+B)</option>
+            <option value="r2|y">C ← (R2+Y)</option>
+            <option value="r2|a">C → (R2+A)</option>
+            <option value="r2|x|y">C ↖ (R2+X+Y)</option>
+            <option value="r2|x|a">C ↗ (R2+X+A)</option>
+            <option value="r2|b|y">C ↙ (R2+B+Y)</option>
+            <option value="r2|b|a">C ↘ (R2+B+A)</option>
             </optgroup>
             <option value="start">START</option>
             <option value="select">SELECT</option>
@@ -427,7 +421,7 @@ input[type=checkbox]:checked::before { background: white; left: 22px; }
         <select id="blockPreset">
             <option value="dpad">Cruzetas (← ↑ ↓ → + diagonales)</option>
             <option value="face">Botones A/B/X/Y + combinaciones</option>
-            <option value="cbuttons">Botones C N64 / C-stick GameCube (4 + diagonales)</option>
+            <option value="cbuttons">Botones C de N64 (R2+faciales, 4 + diagonales)</option>
         </select>
         <button class="success" onclick="addBlock()"><i class="fa-solid fa-cubes"></i> Añadir bloque</button>
     </div>
@@ -926,19 +920,20 @@ const BLOCK_PRESETS = {
             { name: 'x|a', x: 0.92734, y: 0.57244, w: 0.01111, h: 0.02469, type: 'radial', overlay: null }
         ]
     },
-    // Botones C de N64 / C-stick de GameCube: en RetroArch son las
-    // direcciones del stick derecho (r_x/r_y), no botones propios.
+    // Botones C de N64: el core usa R2 como "cambiar botones"; con R2
+    // mantenido, X/B/Y/A se convierten en C arriba/abajo/izquierda/derecha.
+    // (r_x_minus y similares sueltos NO los lee el overlay.)
     cbuttons: {
         title: 'Botones C',
         children: [
-            { name: 'r_y_minus', x: 0.87121, y: 0.56065, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
-            { name: 'r_y_plus',  x: 0.87121, y: 0.82476, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
-            { name: 'r_x_minus', x: 0.80666, y: 0.69270, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
-            { name: 'r_x_plus',  x: 0.93695, y: 0.69270, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
-            { name: 'r_y_minus|r_x_minus', x: 0.82004, y: 0.59720, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
-            { name: 'r_y_minus|r_x_plus',  x: 0.92380, y: 0.59720, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
-            { name: 'r_y_plus|r_x_minus',  x: 0.82004, y: 0.79646, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
-            { name: 'r_y_plus|r_x_plus',   x: 0.92380, y: 0.79646, w: 0.02416, h: 0.05370, type: 'rect', overlay: null }
+            { name: 'r2|x', x: 0.87121, y: 0.56065, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
+            { name: 'r2|b',  x: 0.87121, y: 0.82476, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
+            { name: 'r2|y', x: 0.80666, y: 0.69270, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
+            { name: 'r2|a',  x: 0.93695, y: 0.69270, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
+            { name: 'r2|x|y', x: 0.82004, y: 0.59720, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
+            { name: 'r2|x|a',  x: 0.92380, y: 0.59720, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
+            { name: 'r2|b|y',  x: 0.82004, y: 0.79646, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
+            { name: 'r2|b|a',   x: 0.92380, y: 0.79646, w: 0.02416, h: 0.05370, type: 'rect', overlay: null }
         ]
     }
 };
