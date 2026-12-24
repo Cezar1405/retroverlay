@@ -320,6 +320,8 @@ input[type=checkbox]:checked::before { background: white; left: 22px; }
             </div>
         </div>
 
+        <label for="bgImageName">Nombre de la imagen PNG</label>
+        <input type="text" id="bgImageName" placeholder="nds_potraid.png">
         <label for="alphaMod">Alpha Mod (opacidad)</label>
         <input type="number" step="0.000001" id="alphaMod" value="0.000100">
         <div class="alpha-presets">
@@ -461,6 +463,7 @@ const coordinatesDiv = document.getElementById('coordinates');
 const shapeLayer = document.getElementById('shapeLayer');
 const alphaModInput = document.getElementById('alphaMod');
 const overlayNameInput = document.getElementById('overlayNameInput');
+const bgImageNameInput = document.getElementById('bgImageName');
 const rangeModInput = document.getElementById('rangeMod');
 const tabsBar = document.getElementById('tabsBar');
 const canvasViewport = document.getElementById('canvasViewport');
@@ -590,6 +593,7 @@ function renderActiveWorkspace() {
     }
 
     overlayNameInput.value = ws.baseName;
+    bgImageNameInput.value = ws.bgImage || '';
     alphaModInput.value = ws.alphaMod;
     rangeModInput.value = ws.rangeMod;
 
@@ -600,6 +604,7 @@ function renderActiveWorkspace() {
         return;
     }
 
+    ws.divisor=2.5;
     canvas.width = ws.img.width/2.5;
     canvas.height = ws.img.height/2.5;
     canvas.style.width = canvas.width + 'px';
@@ -625,6 +630,7 @@ function saveActiveToWorkspace() {
     const ws = getActiveWs();
     if (!ws) return;
     ws.baseName = overlayNameInput.value || 'landscape';
+    if (bgImageNameInput.value.trim()) ws.bgImage = bgImageNameInput.value.trim().replace(/\.(jpe?g|webp)$/i,'.png');
     ws.alphaMod = alphaModInput.value || '0.000100';
     ws.rangeMod = rangeModInput.value || '1.5';
 
@@ -760,6 +766,7 @@ alphaModInput.addEventListener('input', () => {
     if (ws) ws.alphaMod = alphaModInput.value;
     calculateAllCoordinates();
 });
+bgImageNameInput.addEventListener('input', () => { const ws=getActiveWs(); if(ws){ ws.bgImage=bgImageNameInput.value.trim(); calculateAllCoordinates(); } });
 overlayNameInput.addEventListener('input', () => {
     const ws = getActiveWs();
     if (ws) { ws.baseName = overlayNameInput.value || 'landscape'; renderTabs(); }
@@ -794,7 +801,10 @@ imageLoader.addEventListener('change', function(e) {
         const newImg = new Image();
         newImg.onload = function() {
             ws.img = newImg;
-            ws.bgImage = file.name.split('.')[0]+'.png';
+            const nombreReal=file.name.replace(/\.[^.]+$/,'');
+            if (/^\d+$/.test(nombreReal)) { if(!ws.bgImage) ws.bgImage=(ws.baseName||'overlay')+'.png'; }
+            else ws.bgImage=nombreReal+'.png';
+            bgImageNameInput.value=ws.bgImage;
             renderActiveWorkspace();
             updateVisibility();
             calculateAllCoordinates();
@@ -810,8 +820,8 @@ function addShape() {
     const ws = getActiveWs();
     if (!ws || !ws.img) { alert('Carga primero una imagen en esta hoja.'); return; }
     const name = document.getElementById('shapeName').value;
-    const width = parseInt(document.getElementById('shapeWidth').value/2.5);
-    const height = parseInt(document.getElementById('shapeHeight').value/2.5);
+    const width = parseInt(document.getElementById('shapeWidth').value/(ws.divisor||2.5));
+    const height = parseInt(document.getElementById('shapeHeight').value/(ws.divisor||2.5));
     const type = document.getElementById('shapeType').value;
     recreateShape({ name, overlay: name + '.png', type: type === 'circle' ? 'circle' : 'square', left: 10, top: 10, width, height, movable: true });
     saveActiveToWorkspace();
@@ -822,8 +832,8 @@ function addAnalog() {
     const ws = getActiveWs();
     if (!ws || !ws.img) { alert('Carga primero una imagen en esta hoja.'); return; }
     const name = document.getElementById('analogImage').value || 'analog_right';
-    const width = parseInt(document.getElementById('analogWidth').value/2.5) || 50;
-    const height = parseInt(document.getElementById('analogHeight').value/2.5) || 50;
+    const width = parseInt(document.getElementById('analogWidth').value/(ws.divisor||2.5)) || 50;
+    const height = parseInt(document.getElementById('analogHeight').value/(ws.divisor||2.5)) || 50;
     const type = document.getElementById('analogType').value;
     const range = parseFloat(document.getElementById('analogRange').value) || 5;
     const saturate = parseFloat(document.getElementById('analogSaturate').value) || 0.65;
@@ -873,29 +883,40 @@ function addBlock() {
     const preset = BLOCK_PRESETS[document.getElementById('blockPreset').value];
     if (!preset) return;
 
+    const divisor = ws.divisor || 2.5;
+    const esPortrait = ws.img.height > ws.img.width;
+    // Los presets nacieron en 16:9; en portrait se escala uniforme para no estirar.
+    const refW = 1920, refH = 1080;
+    let rMinX=Infinity,rMinY=Infinity,rMaxX=-Infinity,rMaxY=-Infinity;
+    preset.children.forEach(c=>{const px=c.x*refW,py=c.y*refH,pw=c.w*2*refW,ph=c.h*2*refH;rMinX=Math.min(rMinX,px-pw/2);rMinY=Math.min(rMinY,py-ph/2);rMaxX=Math.max(rMaxX,px+pw/2);rMaxY=Math.max(rMaxY,py+ph/2);});
+    const escalaPortrait = Math.min((ws.img.width/divisor)*0.42/(rMaxX-rMinX), (ws.img.height/divisor)*0.30/(rMaxY-rMinY));
+    const mapX = c => esPortrait ? (c.x*refW-rMinX)*escalaPortrait : c.x*ws.img.width/divisor;
+    const mapY = c => esPortrait ? (c.y*refH-rMinY)*escalaPortrait : c.y*ws.img.height/divisor;
+    const mapW = c => esPortrait ? c.w*2*refW*escalaPortrait : c.w*2*ws.img.width/divisor;
+    const mapH = c => esPortrait ? c.h*2*refH*escalaPortrait : c.h*2*ws.img.height/divisor;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     preset.children.forEach(c => {
-        const px = c.x * ws.img.width / 2.5;
-        const py = c.y * ws.img.height / 2.5;
-        const pw = c.w * 2 * ws.img.width / 2.5;
-        const ph = c.h * 2 * ws.img.height / 2.5;
+        const px = mapX(c);
+        const py = mapY(c);
+        const pw = mapW(c);
+        const ph = mapH(c);
         minX = Math.min(minX, px - pw/2);
         minY = Math.min(minY, py - ph/2);
         maxX = Math.max(maxX, px + pw/2);
         maxY = Math.max(maxY, py + ph/2);
     });
 
-    const pad = 15;
+    const pad = 4;
     const bLeft = Math.max(0, minX - pad);
     const bTop = Math.max(0, minY - pad);
-    const bWidth = (maxX - minX) + pad * 2;
-    const bHeight = (maxY - minY) + pad * 2;
+    const bWidth = (maxX - bLeft) + pad;
+    const bHeight = (maxY - bTop) + pad;
 
     const childrenData = preset.children.map(c => {
-        const px = c.x * ws.img.width / 2.5;
-        const py = c.y * ws.img.height / 2.5;
-        const pw = c.w * 2 * ws.img.width / 2.5;
-        const ph = c.h * 2 * ws.img.height / 2.5;
+        const px = mapX(c);
+        const py = mapY(c);
+        const pw = mapW(c);
+        const ph = mapH(c);
         return {
             name: c.name, overlay: c.overlay || '', type: c.type,
             relLeft: (px - bLeft) - pw/2, relTop: (py - bTop) - ph/2,
@@ -1045,10 +1066,10 @@ function overlayBlockFor(ws) {
 
     shapes.forEach(s => {
         const type = s.type === 'circle' ? 'radial' : 'rect';
-        const width = (s.width * 2.5) / ws.img.width / 2;
-        const height = (s.height * 2.5) / ws.img.height / 2;
-        const x = (s.left * 2.5) / ws.img.width + width;
-        const y = (s.top * 2.5) / ws.img.height + height;
+        const width = (s.width * (ws.divisor||2.5)) / ws.img.width / 2;
+        const height = (s.height * (ws.divisor||2.5)) / ws.img.height / 2;
+        const x = (s.left * (ws.divisor||2.5)) / ws.img.width + width;
+        const y = (s.top * (ws.divisor||2.5)) / ws.img.height + height;
         const isAnalog = s.name.toLowerCase().includes('analog');
         data += `${overlayName}_desc${descIndex} = "${s.name},${x.toFixed(6)},${y.toFixed(6)},${type},${width.toFixed(6)},${height.toFixed(6)}"\n`;
         if (s.overlay) data += `${overlayName}_desc${descIndex}_overlay = ${s.overlay}\n`;
@@ -1065,10 +1086,10 @@ function overlayBlockFor(ws) {
             const absLeft = b.left + child.relLeft;
             const absTop = b.top + child.relTop;
             const type = (child.type === 'radial' || child.type === 'circle') ? 'radial' : 'rect';
-            const width = (child.relW * 2.5) / ws.img.width / 2;
-            const height = (child.relH * 2.5) / ws.img.height / 2;
-            const x = (absLeft * 2.5) / ws.img.width + width;
-            const y = (absTop * 2.5) / ws.img.height + height;
+            const width = (child.relW * (ws.divisor||2.5)) / ws.img.width / 2;
+            const height = (child.relH * (ws.divisor||2.5)) / ws.img.height / 2;
+            const x = (absLeft * (ws.divisor||2.5)) / ws.img.width + width;
+            const y = (absTop * (ws.divisor||2.5)) / ws.img.height + height;
             data += `${overlayName}_desc${descIndex} = "${child.name},${x.toFixed(6)},${y.toFixed(6)},${type},${width.toFixed(6)},${height.toFixed(6)}"\n`;
             if (child.overlay) data += `${overlayName}_desc${descIndex}_overlay = ${child.overlay}\n`;
             descIndex++;
