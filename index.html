@@ -148,6 +148,14 @@ canvas { background: white; display: block; }
     pointer-events: none; border: 1px solid rgba(255,255,255,0.4);
 }
 .block .block-child.circle { border-radius: 50%; }
+.block .block-resizer {
+    position: absolute; bottom: -14px; right: -14px;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--accent); color: #00222b; font-size: 13px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: nwse-resize; z-index: 12; font-weight: bold;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5); touch-action: none;
+}
 .block .block-child .shape-label { font-size: 9px; padding: 1px; }
 
 /* ============ ACORDEÓN ============ */
@@ -354,6 +362,22 @@ input[type=checkbox]:checked::before { background: white; left: 22px; }
             <option value="r">R</option>
             <option value="r2">R2</option>
             <option value="r3">R3</option>
+            <optgroup label="Botones C / stick derecho (N64, GameCube)">
+            <option value="r_y_minus">C ↑ (stick der. arriba)</option>
+            <option value="r_y_plus">C ↓ (stick der. abajo)</option>
+            <option value="r_x_minus">C ← (stick der. izquierda)</option>
+            <option value="r_x_plus">C → (stick der. derecha)</option>
+            <option value="r_y_minus|r_x_minus">C ↖</option>
+            <option value="r_y_minus|r_x_plus">C ↗</option>
+            <option value="r_y_plus|r_x_minus">C ↙</option>
+            <option value="r_y_plus|r_x_plus">C ↘</option>
+            </optgroup>
+            <optgroup label="Stick izquierdo como botones">
+            <option value="l_y_minus">Stick izq. ↑</option>
+            <option value="l_y_plus">Stick izq. ↓</option>
+            <option value="l_x_minus">Stick izq. ←</option>
+            <option value="l_x_plus">Stick izq. →</option>
+            </optgroup>
             <option value="start">START</option>
             <option value="select">SELECT</option>
             <option value="menu_toggle">MENU</option>
@@ -403,6 +427,7 @@ input[type=checkbox]:checked::before { background: white; left: 22px; }
         <select id="blockPreset">
             <option value="dpad">Cruzetas (← ↑ ↓ → + diagonales)</option>
             <option value="face">Botones A/B/X/Y + combinaciones</option>
+            <option value="cbuttons">Botones C N64 / C-stick GameCube (4 + diagonales)</option>
         </select>
         <button class="success" onclick="addBlock()"><i class="fa-solid fa-cubes"></i> Añadir bloque</button>
     </div>
@@ -772,6 +797,14 @@ function recreateBlock(data) {
         block.appendChild(childEl);
     });
 
+    const blockResizer = document.createElement('div');
+    blockResizer.classList.add('block-resizer');
+    blockResizer.innerHTML = '<i class="fa-solid fa-up-right-and-down-left-from-center"></i>';
+    blockResizer.title = 'Arrastra para hacer el bloque más grande o más pequeño';
+    blockResizer.onmousedown = startBlockResize;
+    blockResizer.ontouchstart = startBlockResize;
+    block.appendChild(blockResizer);
+
     block.onmousedown = startBlockDrag;
     block.ontouchstart = startBlockDrag;
     shapeLayer.appendChild(block);
@@ -892,6 +925,21 @@ const BLOCK_PRESETS = {
             { name: 'x|a', x: 0.91791, y: 0.59720, w: 0.01111, h: 0.02469, type: 'radial', overlay: null },
             { name: 'x|a', x: 0.92734, y: 0.57244, w: 0.01111, h: 0.02469, type: 'radial', overlay: null }
         ]
+    },
+    // Botones C de N64 / C-stick de GameCube: en RetroArch son las
+    // direcciones del stick derecho (r_x/r_y), no botones propios.
+    cbuttons: {
+        title: 'Botones C',
+        children: [
+            { name: 'r_y_minus', x: 0.87121, y: 0.56065, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
+            { name: 'r_y_plus',  x: 0.87121, y: 0.82476, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
+            { name: 'r_x_minus', x: 0.80666, y: 0.69270, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
+            { name: 'r_x_plus',  x: 0.93695, y: 0.69270, w: 0.03643, h: 0.08096, type: 'radial', overlay: null },
+            { name: 'r_y_minus|r_x_minus', x: 0.82004, y: 0.59720, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
+            { name: 'r_y_minus|r_x_plus',  x: 0.92380, y: 0.59720, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
+            { name: 'r_y_plus|r_x_minus',  x: 0.82004, y: 0.79646, w: 0.02416, h: 0.05370, type: 'rect', overlay: null },
+            { name: 'r_y_plus|r_x_plus',   x: 0.92380, y: 0.79646, w: 0.02416, h: 0.05370, type: 'rect', overlay: null }
+        ]
     }
 };
 
@@ -948,8 +996,50 @@ function addBlock() {
 }
 
 // ============ DRAG / RESIZE ============
+function startBlockResize(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const block = e.target.closest('.block');
+    if (!block) return;
+    const startX = e.clientX || e.touches[0].clientX;
+    const startY = e.clientY || e.touches[0].clientY;
+    const initW = block.offsetWidth, initH = block.offsetHeight;
+    const children = [...block.querySelectorAll('.block-child')].map(c => ({
+        el: c,
+        left: parseFloat(c.style.left) || 0, top: parseFloat(c.style.top) || 0,
+        w: parseFloat(c.style.width) || 0, h: parseFloat(c.style.height) || 0
+    }));
+    const onMove = (ev) => {
+        const dx = (ev.clientX || ev.touches[0].clientX) - startX;
+        const dy = (ev.clientY || ev.touches[0].clientY) - startY;
+        // Escala uniforme: manda el eje que más se movió, sin deformar.
+        const scale = Math.max(0.15, Math.min(4,
+            Math.abs(dx) > Math.abs(dy) ? (initW + dx) / initW : (initH + dy) / initH));
+        block.style.width = (initW * scale) + 'px';
+        block.style.height = (initH * scale) + 'px';
+        children.forEach(c => {
+            c.el.style.left = (c.left * scale) + 'px';
+            c.el.style.top = (c.top * scale) + 'px';
+            c.el.style.width = (c.w * scale) + 'px';
+            c.el.style.height = (c.h * scale) + 'px';
+        });
+        saveActiveToWorkspace();
+        calculateAllCoordinates();
+    };
+    const onUp = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    document.addEventListener('touchmove', onMove);
+    document.addEventListener('touchend', onUp);
+}
+
 function startBlockDrag(e) {
-    if (e.target.classList.contains('block-remove')) return;
+    if (e.target.classList.contains('block-remove') || e.target.closest('.block-resizer')) return;
     e.preventDefault();
     const block = e.target.closest('.block');
     if (!block) return;
